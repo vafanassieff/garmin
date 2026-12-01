@@ -57,25 +57,27 @@ export const escapeHtml = (value: string) =>
       character
   )
 
-// The OAuth pages: plain HTML from the server, styled like the app (light and dark). Every value
-// in them goes through escapeHtml.
+// The OAuth pages: plain HTML from the server, styled like the app (ink on paper, the same token
+// values as styles.css's, which src/styles.test.ts checks, and its two typefaces from /fonts).
+// Every value in them goes through escapeHtml.
 const STYLE = `
-:root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--axis:#c3c2b7;--ring:rgba(11,11,11,.1);--accent:#2a78d6;--critical:#d03b3b;font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--axis:#383835;--ring:rgba(255,255,255,.1);--accent:#3987e5}}
-body{margin:0;background:var(--page);color:var(--ink)}
-.shell{max-width:440px;margin:0 auto;padding:12vh 16px 32px}
-.card{background:var(--surface);border-radius:12px;box-shadow:0 0 0 1px var(--ring);padding:20px}
-h1{font-size:20px;margin:0 0 6px}
-p{color:var(--ink-2);font-size:14px;line-height:1.5;margin:8px 0}
-strong{color:var(--ink)}
-ul{color:var(--ink-2);font-size:14px;line-height:1.5;padding-left:18px;margin:8px 0}
+@font-face{font-family:'Newsreader';font-weight:200 800;font-display:swap;src:url('/fonts/newsreader.woff2') format('woff2')}
+@font-face{font-family:'Archivo';font-weight:100 900;font-display:swap;src:url('/fonts/archivo.woff2') format('woff2')}
+:root{color-scheme:light;--page:#f5f5f3;--surface:#ffffff;--ink:#0a0a0a;--ink-2:#3a3a3a;--line:#c9c9c5;--axis:#8a8a86;--ring:#0a0a0a;--accent:#0a0a0a;--accent-ink:#f5f5f3;--critical:#b5370b;--serif:'Newsreader',Georgia,serif;font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif}
+body{margin:0;background:var(--page);color:var(--ink);-webkit-font-smoothing:antialiased}
+.shell{max-width:460px;margin:0 auto;padding:14vh 20px 32px}
+.card{border-top:1px solid var(--ink);padding:18px 0 0}
+h1{font-family:var(--serif);font-weight:400;font-size:36px;line-height:1.05;letter-spacing:-.025em;text-transform:lowercase;margin:0 0 12px}
+p{color:var(--ink-2);font-size:14px;line-height:1.55;margin:8px 0}
+strong{color:var(--ink);font-weight:600}
+ul{color:var(--ink-2);font-size:14px;line-height:1.55;padding-left:18px;margin:8px 0}
 code{font-size:13px}
-.actions{display:flex;gap:8px;margin-top:16px}
-button{font:inherit;font-weight:550;padding:9px 14px;border-radius:8px;cursor:pointer;border:0}
-.primary{background:var(--accent);color:#fff}
-.secondary{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--axis)}
+.actions{display:flex;gap:8px;margin-top:20px}
+button{font:inherit;font-size:13.5px;font-weight:500;padding:11px 16px;border-radius:0;cursor:pointer;border:0}
+.primary{background:var(--accent);color:var(--accent-ink)}
+.secondary{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ring)}
 .error{color:var(--critical)}
-a{color:var(--accent)}`
+a{color:var(--ink);text-underline-offset:3px}`
 
 export const page = (
   title: string,

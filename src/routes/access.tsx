@@ -42,37 +42,39 @@ function Access() {
         {grants.length === 0 ? (
           <p className="note">Aucune application autorisée.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Application</th>
-                <th>Autorisée le</th>
-                <th>Dernier accès</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {grants.map((grant) => (
-                <tr key={grant.id}>
-                  <td>
-                    {grant.client_name}
-                    <div className="note">{grant.redirect_host}</div>
-                  </td>
-                  <td>{when(grant.created_at)}</td>
-                  <td>{when(grant.used_at)}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      className="secondary"
-                      disabled={pending === grant.id}
-                      onClick={() => revoke(grant.id)}
-                    >
-                      Révoquer
-                    </button>
-                  </td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Application</th>
+                  <th>Autorisée le</th>
+                  <th>Dernier accès</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {grants.map((grant) => (
+                  <tr key={grant.id}>
+                    <td>
+                      {grant.client_name}
+                      <div className="note">{grant.redirect_host}</div>
+                    </td>
+                    <td>{when(grant.created_at)}</td>
+                    <td>{when(grant.used_at)}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        className="secondary"
+                        disabled={pending === grant.id}
+                        onClick={() => revoke(grant.id)}
+                      >
+                        Révoquer
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
       <section className="card">

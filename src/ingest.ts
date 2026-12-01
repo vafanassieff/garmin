@@ -1,11 +1,24 @@
 import { join } from 'node:path'
 import process from 'node:process'
 
-import { and, eq, getTableColumns, getTableName, gte, isNull, lte, ne, or, sql } from 'drizzle-orm'
-import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
+import {
+  and,
+  eq,
+  getTableColumns,
+  getTableName,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm'
+import type { SQLiteInsertValue, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { Config, Console, Context, Effect, FileSystem, Layer, Option, Schedule } from 'effect'
 import { Command, Flag } from 'effect/cli'
 
+import { caffeineRows } from './caffeine/intake.ts'
 import {
   apiActivity,
   apiBody,
@@ -13,15 +26,33 @@ import {
   exportActivity,
   exportBody,
   exportDaily,
-  plannedFromCalendar,
+  plannedFromMonths,
   type ActivitySummary,
   type BodyRow,
+  type CalendarMonth,
   type DailyRow,
 } from './connect.ts'
 import { Database, type DatabaseError } from './db.ts'
 import { parseFit, type FitActivity } from './fit.ts'
+import { decodeNote } from './journal/note.ts'
 import { runMain } from './main.ts'
-import { activities, body, daily, laps, plannedWorkouts, rawFiles, samples } from './schema.ts'
+import { mealRows } from './meals/meal.ts'
+import {
+  activities,
+  body,
+  caffeine,
+  daily,
+  journal,
+  laps,
+  meals,
+  plannedWorkouts,
+  rawFiles,
+  samples,
+  strengthLog,
+  strengthSets,
+} from './schema.ts'
+import { logRows } from './strength/log.ts'
+import { connectSets, type StrengthSet } from './strength/sets.ts'
 import { SOURCE as WITHINGS, withingsBody } from './withings/measures.ts'
 
 // data/ → SQLite. The files are the source of truth (see README.md): each pass reads only those
@@ -42,10 +73,15 @@ export interface IngestSummary {
 type Kind =
   | { readonly kind: 'fit'; readonly id: number }
   | { readonly kind: 'summary'; readonly id: number; readonly exported: boolean }
+  | { readonly kind: 'strength'; readonly id: number }
   | { readonly kind: 'daily' }
   | { readonly kind: 'body' }
   | { readonly kind: 'withings' }
-  | { readonly kind: 'calendar' }
+  | { readonly kind: 'journal' }
+  | { readonly kind: 'caffeine' }
+  | { readonly kind: 'meals' }
+  | { readonly kind: 'strength_log' }
+  | { readonly kind: 'calendar'; readonly month: string }
   | { readonly kind: 'workout'; readonly id: number }
   | { readonly kind: 'export' }
 
@@ -55,10 +91,17 @@ const classify = (path: string): Kind | null => {
   if (match) return { kind: 'fit', id: Number(match[1]) }
   match = /^connect\/activities\/\d{4}\/(\d+)(\.export)?\.json$/u.exec(path)
   if (match) return { kind: 'summary', id: Number(match[1]), exported: match[2] !== undefined }
+  match = /^connect\/strength\/\d{4}\/(\d+)\.json$/u.exec(path)
+  if (match) return { kind: 'strength', id: Number(match[1]) }
   if (/^connect\/daily\/\d{4}\/\d{4}-\d{2}-\d{2}\.json$/u.test(path)) return { kind: 'daily' }
   if (/^connect\/body\/\d{4}-\d{2}\.json$/u.test(path)) return { kind: 'body' }
   if (/^withings\/\d{4}-\d{2}\.json$/u.test(path)) return { kind: 'withings' }
-  if (/^connect\/calendar\/\d{4}-\d{2}\.json$/u.test(path)) return { kind: 'calendar' }
+  if (/^journal\/\d{4}\/[^/]+\.json$/u.test(path)) return { kind: 'journal' }
+  if (/^caffeine\/\d{4}\/[^/]+\.json$/u.test(path)) return { kind: 'caffeine' }
+  if (/^meals\/\d{4}\/[^/]+\.json$/u.test(path)) return { kind: 'meals' }
+  if (/^strength\/log\/\d{4}\/[^/]+\.json$/u.test(path)) return { kind: 'strength_log' }
+  match = /^connect\/calendar\/(\d{4}-\d{2})\.json$/u.exec(path)
+  if (match?.[1] !== undefined) return { kind: 'calendar', month: match[1] }
   match = /^connect\/workouts\/(\d+)\.json$/u.exec(path)
   if (match) return { kind: 'workout', id: Number(match[1]) }
   if (/^export\/.+\.json$/u.test(path)) return { kind: 'export' }
@@ -116,7 +159,13 @@ const activityRow = (
   files: { readonly fit: string | null; readonly summary: string | null }
 ): typeof activities.$inferInsert | null => {
   if (fit === null && summary === null) return null
-  const { laps: _laps, samples: _samples, utc_offset_s: _offset, ...measures } = fit ?? {}
+  const {
+    laps: _laps,
+    samples: _samples,
+    sets: _sets,
+    utc_offset_s: _offset,
+    ...measures
+  } = fit ?? {}
   const startLocal = summary?.start_local ?? (fit === null ? null : localOf(fit))
   const startTime = fit?.start_time ?? summary?.start_time
   if (startLocal === null || startTime === undefined) return null
@@ -196,12 +245,17 @@ export class Ingest extends Context.Service<
           yield* use((db) =>
             db.transaction((tx) => {
               for (const table of [
+                strengthSets,
                 samples,
                 laps,
                 activities,
                 daily,
                 body,
                 plannedWorkouts,
+                journal,
+                caffeine,
+                meals,
+                strengthLog,
                 rawFiles,
               ]) {
                 tx.delete(table).run()
@@ -358,11 +412,75 @@ export class Ingest extends Context.Service<
           yield* done(file, month === null ? 'not a Withings month' : null)
         }
 
-        // Activities: each one touched by a changed FIT file or summary, rebuilt from both
-        const byId = new Map<number, { fit?: string; summary?: string; exported?: string }>()
+        for (const file of changed.filter((f) => f.kind?.kind === 'journal')) {
+          const json = yield* readJson(file.path).pipe(Effect.option)
+          const note = Option.flatMap(json, decodeNote)
+          if (Option.isSome(note)) {
+            yield* use((db) =>
+              db
+                .insert(journal)
+                .values(note.value)
+                .onConflictDoUpdate({ target: journal.time, set: excludedAll(journal, 'time') })
+                .run()
+            )
+          }
+          yield* done(file, Option.isNone(note) ? 'not a journal note' : null)
+        }
+
+        // A table of files of their own (caffeine, meals: a row each; strength_log: a session's
+        // sets): rebuilt from every file of its kind once one of them changed or went (a deleted
+        // file's rows go with it, and its path leaves raw_files)
+        const rebuildFiled = Effect.fnUntraced(function* <
+          T extends typeof caffeine | typeof meals | typeof strengthLog,
+        >(
+          table: T,
+          rowsOf: (
+            read: ReadonlyArray<{ readonly path: string; readonly json: Option.Option<unknown> }>
+          ) => {
+            readonly rows: ReadonlyArray<SQLiteInsertValue<T>>
+            readonly errors: ReadonlyMap<string, string>
+          }
+        ) {
+          const kind = getTableName(table)
+          const ofKind = files.filter((f) => f.kind?.kind === kind)
+          const onDisk = new Set(ofKind.map((file) => file.path))
+          const gone = [...known.keys()].filter(
+            (path) => classify(path)?.kind === kind && !onDisk.has(path)
+          )
+          const touched = changed.filter((f) => f.kind?.kind === kind)
+          if (touched.length === 0 && gone.length === 0) return
+          const read = yield* Effect.forEach(ofKind, (file) =>
+            Effect.map(readJson(file.path).pipe(Effect.option), (json) => ({
+              path: file.path,
+              json,
+            }))
+          )
+          const { rows, errors: refused } = rowsOf(read)
+          yield* use((db) =>
+            db.transaction((tx) => {
+              tx.delete(table).run()
+              for (const chunk of chunks(rows)) tx.insert(table).values(chunk).run()
+              if (gone.length > 0) tx.delete(rawFiles).where(inArray(rawFiles.path, gone)).run()
+            })
+          )
+          for (const file of touched) yield* done(file, refused.get(file.path) ?? null)
+        })
+        yield* rebuildFiled(caffeine, caffeineRows)
+        yield* rebuildFiled(meals, mealRows)
+        yield* rebuildFiled(strengthLog, logRows)
+
+        // Activities: each one touched by a changed FIT file, summary or exercise sets, rebuilt
+        // from all of them
+        const byId = new Map<
+          number,
+          { fit?: string; summary?: string; exported?: string; strength?: string }
+        >()
         for (const file of files) {
           const kind = file.kind
           if (kind?.kind === 'fit') byId.set(kind.id, { ...byId.get(kind.id), fit: file.path })
+          if (kind?.kind === 'strength') {
+            byId.set(kind.id, { ...byId.get(kind.id), strength: file.path })
+          }
           if (kind?.kind === 'summary') {
             byId.set(kind.id, {
               ...byId.get(kind.id),
@@ -372,7 +490,11 @@ export class Ingest extends Context.Service<
         }
         const touched = new Set(
           changed.flatMap((file) =>
-            file.kind?.kind === 'fit' || file.kind?.kind === 'summary' ? [file.kind.id] : []
+            file.kind?.kind === 'fit' ||
+            file.kind?.kind === 'summary' ||
+            file.kind?.kind === 'strength'
+              ? [file.kind.id]
+              : []
           )
         )
         let activityCount = 0
@@ -398,14 +520,30 @@ export class Ingest extends Context.Service<
             fit: fit === null ? null : (paths.fit ?? null),
             summary: summary === null ? null : summaryPath,
           })
+          // A strength session's sets: Connect's (what the user corrected there), else the FIT's
+          const connectJson =
+            paths.strength === undefined
+              ? Option.none()
+              : yield* readJson(paths.strength).pipe(Effect.option)
+          const fromConnect = Option.isNone(connectJson) ? null : connectSets(connectJson.value)
+          const sets: Array<StrengthSet & { readonly source: string }> =
+            fromConnect !== null && fromConnect.length > 0
+              ? fromConnect.map((set) => ({ ...set, source: 'connect' }))
+              : (fit?.sets ?? []).map((set) => ({ ...set, source: 'fit' }))
           if (row !== null) {
             yield* use((db) =>
               db.transaction(
                 (tx) => {
+                  tx.delete(strengthSets).where(eq(strengthSets.activity_id, id)).run()
                   tx.delete(samples).where(eq(samples.activity_id, id)).run()
                   tx.delete(laps).where(eq(laps.activity_id, id)).run()
                   tx.delete(activities).where(eq(activities.id, id)).run()
                   tx.insert(activities).values(row).run()
+                  if (sets.length > 0) {
+                    tx.insert(strengthSets)
+                      .values(sets.map((set) => ({ ...set, activity_id: id })))
+                      .run()
+                  }
                   if (fit !== null && fit.laps.length > 0) {
                     tx.insert(laps)
                       .values(fit.laps.map((lap) => ({ ...lap, activity_id: id })))
@@ -428,6 +566,15 @@ export class Ingest extends Context.Service<
             } else if (file.path === paths.summary || file.path === paths.exported) {
               const used = file.path === summaryPath
               yield* done(file, used && summary === null ? 'not an activity summary' : null)
+            } else if (file.path === paths.strength) {
+              yield* done(
+                file,
+                fromConnect === null
+                  ? 'not exercise sets'
+                  : row === null
+                    ? 'exercise sets of no activity'
+                    : null
+              )
             }
           }
         }
@@ -441,24 +588,20 @@ export class Ingest extends Context.Service<
             const json = yield* readJson(file.path).pipe(Effect.option)
             if (Option.isSome(json)) workouts.set(file.kind.id, json.value)
           }
-          const rows = new Map<number, typeof plannedWorkouts.$inferInsert>()
-          for (const file of files.filter((f) => f.kind?.kind === 'calendar')) {
+          const months: Array<CalendarMonth> = []
+          for (const file of files) {
+            if (file.kind?.kind !== 'calendar') continue
             const json = yield* readJson(file.path).pipe(Effect.option)
-            if (Option.isNone(json)) continue
-            for (const row of plannedFromCalendar(json.value, (id) => workouts.get(id))) {
-              if (row.id !== undefined) rows.set(row.id, row)
-            }
+            if (Option.isSome(json)) months.push({ month: file.kind.month, json: json.value })
           }
+          const rows = plannedFromMonths(months, (id) => workouts.get(id))
           yield* use((db) =>
             db.transaction((tx) => {
               tx.delete(plannedWorkouts).run()
-              if (rows.size > 0)
-                tx.insert(plannedWorkouts)
-                  .values([...rows.values()])
-                  .run()
+              if (rows.length > 0) tx.insert(plannedWorkouts).values(rows).run()
             })
           )
-          planned = rows.size
+          planned = rows.length
           for (const file of changed) {
             if (file.kind?.kind === 'calendar' || file.kind?.kind === 'workout') {
               yield* done(file, null)

@@ -9,6 +9,10 @@ export const fmt = (value: number | null | undefined, digits = 0) =>
         .toLocaleString('fr-FR', { maximumFractionDigits: digits })
         .replaceAll(/[\u00A0\u202F]/gu, '\u202F')
 
+// A count and its word, with an s past one
+export const plural = (count: number, word: string) =>
+  `${fmt(count)} ${word}${count > 1 ? 's' : ''}`
+
 // 2 h 05, from seconds
 export const hours = (seconds: number | null | undefined) => {
   if (seconds === null || seconds === undefined) return '–'
@@ -30,7 +34,7 @@ export const duration = (seconds: number | null | undefined) => {
 export const pace = (seconds: number | null | undefined) =>
   seconds === null || seconds === undefined || seconds <= 0 ? '–' : duration(seconds)
 
-// 23:40, from minutes from noon (see stats.ts minutesFromNoon)
+// 23:40, from minutes from noon (see days.ts parisMinutesFromNoon)
 export const clock = (minutes: number) => {
   const wrapped = (((Math.round(minutes) + 720) % 1440) + 1440) % 1440
   return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`

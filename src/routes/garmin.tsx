@@ -184,32 +184,34 @@ function WithingsCard({ view, onChange }: { view: WithingsView; onChange: () => 
               <span className="status good">Connecté : utilisateur {view.user_id}</span>
             )}
           </p>
-          <table>
-            <tbody>
-              {view.saved_at === null ? null : (
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                {view.saved_at === null ? null : (
+                  <tr>
+                    <td className="muted">Session enregistrée</td>
+                    <td>{when(view.saved_at)}</td>
+                  </tr>
+                )}
                 <tr>
-                  <td className="muted">Session enregistrée</td>
-                  <td>{when(view.saved_at)}</td>
+                  <td className="muted">Synchro</td>
+                  <td>
+                    {last === null
+                      ? '–'
+                      : last._tag === 'Synced'
+                        ? `dernière le ${when(last.at)} (${last.files_written} mois)`
+                        : `échec le ${when(last.at)} : ${last.error.split('\n')[0] ?? ''}`}
+                  </td>
                 </tr>
-              )}
-              <tr>
-                <td className="muted">Synchro</td>
-                <td>
-                  {last === null
-                    ? '–'
-                    : last._tag === 'Synced'
-                      ? `dernière le ${when(last.at)} (${last.files_written} mois)`
-                      : `échec le ${when(last.at)} : ${last.error.split('\n')[0] ?? ''}`}
-                </td>
-              </tr>
-              <tr>
-                <td className="muted">URL de callback</td>
-                <td>
-                  <code>{view.redirect_uri}</code>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                <tr>
+                  <td className="muted">URL de callback</td>
+                  <td>
+                    <code>{view.redirect_uri}</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <div className="row" style={{ marginTop: 12 }}>
             <form method="get" action="/withings/connect">
               <button className="primary" type="submit">
@@ -295,39 +297,43 @@ function GarminPage() {
           )}
           {session.logged_in ? (
             <>
-              <table>
-                <tbody>
-                  <tr>
-                    <td className="muted">Session enregistrée</td>
-                    <td>{when(session.saved_at)}</td>
-                  </tr>
-                  <tr>
-                    <td className="muted">Jeton d'accès valable jusqu'au</td>
-                    <td>
-                      {when(session.expires_at)}
-                      <span className="muted">
-                        {' '}
-                        {session.refreshable ? '(renouvelé automatiquement)' : '(non renouvelable)'}
-                      </span>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="muted">Synchro</td>
-                    <td>
-                      {syncing ? 'en cours…' : `dernière le ${when(last?.finished_at ?? null)}`}
-                    </td>
-                  </tr>
-                  {backfilling ? (
+              <div className="table-wrap">
+                <table>
+                  <tbody>
                     <tr>
-                      <td className="muted">Historique complet</td>
+                      <td className="muted">Session enregistrée</td>
+                      <td>{when(session.saved_at)}</td>
+                    </tr>
+                    <tr>
+                      <td className="muted">Jeton d'accès valable jusqu'au</td>
                       <td>
-                        en cours, depuis la plus ancienne activité, une requête par seconde ; si
-                        Garmin limite, il reprend tout seul une demi-heure plus tard
+                        {when(session.expires_at)}
+                        <span className="muted">
+                          {' '}
+                          {session.refreshable
+                            ? '(renouvelé automatiquement)'
+                            : '(non renouvelable)'}
+                        </span>
                       </td>
                     </tr>
-                  ) : null}
-                </tbody>
-              </table>
+                    <tr>
+                      <td className="muted">Synchro</td>
+                      <td>
+                        {syncing ? 'en cours…' : `dernière le ${when(last?.finished_at ?? null)}`}
+                      </td>
+                    </tr>
+                    {backfilling ? (
+                      <tr>
+                        <td className="muted">Historique complet</td>
+                        <td>
+                          en cours, depuis la plus ancienne activité, une requête par seconde ; si
+                          Garmin limite, il reprend tout seul une demi-heure plus tard
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
               <div className="row" style={{ marginTop: 12 }}>
                 <button
                   className="primary"
@@ -424,43 +430,45 @@ function GarminPage() {
         {runs.length === 0 ? (
           <p className="note muted">Aucune pour l'instant.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Début</th>
-                <th>Compte</th>
-                <th>Résultat</th>
-                <th className="num">Fichiers</th>
-                <th>Détail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.started_at}>
-                  <td>{when(run.started_at)}</td>
-                  <td>{run.account ?? '–'}</td>
-                  <td>
-                    {run.ok === null ? (
-                      <span className="status wait">en cours</span>
-                    ) : run.ok ? (
-                      <span className="status good">ok</span>
-                    ) : run.logged_out ? (
-                      <span className="status bad">session refusée</span>
-                    ) : (
-                      <span className="status bad">échec</span>
-                    )}
-                  </td>
-                  <td className="num">{run.files_written ?? '–'}</td>
-                  <td className="note">
-                    {run.error ??
-                      (run.warnings.length > 0
-                        ? `${run.warnings.length} appel(s) en échec : ${run.warnings[0]}`
-                        : '')}
-                  </td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Début</th>
+                  <th>Compte</th>
+                  <th>Résultat</th>
+                  <th className="num">Fichiers</th>
+                  <th>Détail</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {runs.map((run) => (
+                  <tr key={run.started_at}>
+                    <td>{when(run.started_at)}</td>
+                    <td>{run.account ?? '–'}</td>
+                    <td>
+                      {run.ok === null ? (
+                        <span className="status wait">en cours</span>
+                      ) : run.ok ? (
+                        <span className="status good">ok</span>
+                      ) : run.logged_out ? (
+                        <span className="status bad">session refusée</span>
+                      ) : (
+                        <span className="status bad">échec</span>
+                      )}
+                    </td>
+                    <td className="num">{run.files_written ?? '–'}</td>
+                    <td className="note">
+                      {run.error ??
+                        (run.warnings.length > 0
+                          ? `${run.warnings.length} appel(s) en échec : ${run.warnings[0]}`
+                          : '')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </main>

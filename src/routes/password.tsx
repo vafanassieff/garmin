@@ -1,9 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { MIN_PASSWORD_LENGTH } from '#src/password-length.ts'
-
 const ERRORS: Record<string, string> = {
-  short: `Le nouveau mot de passe fait au moins ${MIN_PASSWORD_LENGTH} caractères.`,
+  empty: 'Choisis un nouveau mot de passe.',
   mismatch: 'Les deux nouveaux mots de passe diffèrent.',
   wrong: 'Mot de passe actuel refusé.',
   throttled: "Trop d'essais : réessaie dans une minute.",
@@ -40,23 +38,11 @@ function Password() {
           </label>
           <label>
             Nouveau
-            <input
-              type="password"
-              name="password"
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD_LENGTH}
-              required
-            />
+            <input type="password" name="password" autoComplete="new-password" required />
           </label>
           <label>
             Encore
-            <input
-              type="password"
-              name="again"
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD_LENGTH}
-              required
-            />
+            <input type="password" name="again" autoComplete="new-password" required />
           </label>
           {message === undefined ? null : <div className="error">{message}</div>}
           {changed === true ? <div className="note">Mot de passe changé.</div> : null}

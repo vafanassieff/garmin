@@ -12,27 +12,39 @@ import { Route as rootRouteImport } from './routes/__root.tsx'
 import { Route as IndexRouteImport } from './routes/index.tsx'
 import { Route as AccessRouteImport } from './routes/access.tsx'
 import { Route as AuthorizeRouteImport } from './routes/authorize.ts'
+import { Route as BodyRouteImport } from './routes/body.tsx'
+import { Route as CafeRouteImport } from './routes/cafe.tsx'
 import { Route as GarminRouteImport } from './routes/garmin.tsx'
 import { Route as HealthzRouteImport } from './routes/healthz.ts'
 import { Route as LoginRouteImport } from './routes/login.tsx'
 import { Route as McpRouteImport } from './routes/mcp.ts'
+import { Route as NutritionRouteImport } from './routes/nutrition.tsx'
 import { Route as PasswordRouteImport } from './routes/password.tsx'
+import { Route as RenfoRouteImport } from './routes/renfo.tsx'
 import { Route as RunsRouteImport } from './routes/runs.tsx'
 import { Route as SetupRouteImport } from './routes/setup.tsx'
 import { Route as SleepRouteImport } from './routes/sleep.tsx'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$.ts'
 import { Route as ActivitiesIndexRouteImport } from './routes/activities.index.tsx'
 import { Route as ActivitiesIdRouteImport } from './routes/activities.$id.tsx'
+import { Route as AnatomyFileRouteImport } from './routes/anatomy.$file.ts'
 import { Route as ApiSplatRouteImport } from './routes/api.$.ts'
 import { Route as AuthLoginRouteImport } from './routes/auth/login.ts'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout.ts'
 import { Route as AuthPasswordRouteImport } from './routes/auth/password.ts'
 import { Route as AuthSetupRouteImport } from './routes/auth/setup.ts'
+import { Route as DemoSplatRouteImport } from './routes/demo.$.ts'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize.ts'
 import { Route as OauthRegisterRouteImport } from './routes/oauth/register.ts'
 import { Route as OauthRevokeRouteImport } from './routes/oauth/revoke.ts'
 import { Route as OauthTokenRouteImport } from './routes/oauth/token.ts'
+import { Route as OrthoSplatRouteImport } from './routes/ortho.$.ts'
+import { Route as RacesIndexRouteImport } from './routes/races.index.tsx'
+import { Route as RacesSlugRouteImport } from './routes/races.$slug.tsx'
+import { Route as RenfoExercicesRouteImport } from './routes/renfo_.exercices.tsx'
+import { Route as RenfoSeanceRouteImport } from './routes/renfo_.seance.tsx'
 import { Route as RpcSplatRouteImport } from './routes/rpc.$.ts'
+import { Route as TerrainSplatRouteImport } from './routes/terrain.$.ts'
 import { Route as WithingsCallbackRouteImport } from './routes/withings/callback.ts'
 import { Route as WithingsConnectRouteImport } from './routes/withings/connect.ts'
 
@@ -49,6 +61,16 @@ const AccessRoute = AccessRouteImport.update({
 const AuthorizeRoute = AuthorizeRouteImport.update({
   id: '/authorize',
   path: '/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BodyRoute = BodyRouteImport.update({
+  id: '/body',
+  path: '/body',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CafeRoute = CafeRouteImport.update({
+  id: '/cafe',
+  path: '/cafe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GarminRoute = GarminRouteImport.update({
@@ -71,9 +93,19 @@ const McpRoute = McpRouteImport.update({
   path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NutritionRoute = NutritionRouteImport.update({
+  id: '/nutrition',
+  path: '/nutrition',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PasswordRoute = PasswordRouteImport.update({
   id: '/password',
   path: '/password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RenfoRoute = RenfoRouteImport.update({
+  id: '/renfo',
+  path: '/renfo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RunsRoute = RunsRouteImport.update({
@@ -106,6 +138,11 @@ const ActivitiesIdRoute = ActivitiesIdRouteImport.update({
   path: '/activities/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnatomyFileRoute = AnatomyFileRouteImport.update({
+  id: '/anatomy/$file',
+  path: '/anatomy/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
@@ -131,6 +168,11 @@ const AuthSetupRoute = AuthSetupRouteImport.update({
   path: '/auth/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DemoSplatRoute = DemoSplatRouteImport.update({
+  id: '/demo/$',
+  path: '/demo/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
@@ -151,9 +193,39 @@ const OauthTokenRoute = OauthTokenRouteImport.update({
   path: '/oauth/token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrthoSplatRoute = OrthoSplatRouteImport.update({
+  id: '/ortho/$',
+  path: '/ortho/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RacesIndexRoute = RacesIndexRouteImport.update({
+  id: '/races/',
+  path: '/races/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RacesSlugRoute = RacesSlugRouteImport.update({
+  id: '/races/$slug',
+  path: '/races/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RenfoExercicesRoute = RenfoExercicesRouteImport.update({
+  id: '/renfo_/exercices',
+  path: '/renfo/exercices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RenfoSeanceRoute = RenfoSeanceRouteImport.update({
+  id: '/renfo_/seance',
+  path: '/renfo/seance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RpcSplatRoute = RpcSplatRouteImport.update({
   id: '/rpc/$',
   path: '/rpc/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerrainSplatRoute = TerrainSplatRouteImport.update({
+  id: '/terrain/$',
+  path: '/terrain/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WithingsCallbackRoute = WithingsCallbackRouteImport.update({
@@ -171,86 +243,122 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
   '/authorize': typeof AuthorizeRoute
+  '/body': typeof BodyRoute
+  '/cafe': typeof CafeRoute
   '/garmin': typeof GarminRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
+  '/nutrition': typeof NutritionRoute
   '/password': typeof PasswordRoute
+  '/renfo': typeof RenfoRoute
   '/runs': typeof RunsRoute
   '/setup': typeof SetupRoute
   '/sleep': typeof SleepRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activities/$id': typeof ActivitiesIdRoute
+  '/anatomy/$file': typeof AnatomyFileRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/password': typeof AuthPasswordRoute
   '/auth/setup': typeof AuthSetupRoute
+  '/demo/$': typeof DemoSplatRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/ortho/$': typeof OrthoSplatRoute
+  '/races/$slug': typeof RacesSlugRoute
+  '/renfo/exercices': typeof RenfoExercicesRoute
+  '/renfo/seance': typeof RenfoSeanceRoute
   '/rpc/$': typeof RpcSplatRoute
+  '/terrain/$': typeof TerrainSplatRoute
   '/withings/callback': typeof WithingsCallbackRoute
   '/withings/connect': typeof WithingsConnectRoute
   '/activities/': typeof ActivitiesIndexRoute
+  '/races/': typeof RacesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
   '/authorize': typeof AuthorizeRoute
+  '/body': typeof BodyRoute
+  '/cafe': typeof CafeRoute
   '/garmin': typeof GarminRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
+  '/nutrition': typeof NutritionRoute
   '/password': typeof PasswordRoute
+  '/renfo': typeof RenfoRoute
   '/runs': typeof RunsRoute
   '/setup': typeof SetupRoute
   '/sleep': typeof SleepRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activities/$id': typeof ActivitiesIdRoute
+  '/anatomy/$file': typeof AnatomyFileRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/password': typeof AuthPasswordRoute
   '/auth/setup': typeof AuthSetupRoute
+  '/demo/$': typeof DemoSplatRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/ortho/$': typeof OrthoSplatRoute
+  '/races/$slug': typeof RacesSlugRoute
+  '/renfo/exercices': typeof RenfoExercicesRoute
+  '/renfo/seance': typeof RenfoSeanceRoute
   '/rpc/$': typeof RpcSplatRoute
+  '/terrain/$': typeof TerrainSplatRoute
   '/withings/callback': typeof WithingsCallbackRoute
   '/withings/connect': typeof WithingsConnectRoute
   '/activities': typeof ActivitiesIndexRoute
+  '/races': typeof RacesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
   '/authorize': typeof AuthorizeRoute
+  '/body': typeof BodyRoute
+  '/cafe': typeof CafeRoute
   '/garmin': typeof GarminRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
+  '/nutrition': typeof NutritionRoute
   '/password': typeof PasswordRoute
+  '/renfo': typeof RenfoRoute
   '/runs': typeof RunsRoute
   '/setup': typeof SetupRoute
   '/sleep': typeof SleepRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/activities/$id': typeof ActivitiesIdRoute
+  '/anatomy/$file': typeof AnatomyFileRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/password': typeof AuthPasswordRoute
   '/auth/setup': typeof AuthSetupRoute
+  '/demo/$': typeof DemoSplatRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/ortho/$': typeof OrthoSplatRoute
+  '/races/$slug': typeof RacesSlugRoute
+  '/renfo_/exercices': typeof RenfoExercicesRoute
+  '/renfo_/seance': typeof RenfoSeanceRoute
   '/rpc/$': typeof RpcSplatRoute
+  '/terrain/$': typeof TerrainSplatRoute
   '/withings/callback': typeof WithingsCallbackRoute
   '/withings/connect': typeof WithingsConnectRoute
   '/activities/': typeof ActivitiesIndexRoute
+  '/races/': typeof RacesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -258,114 +366,162 @@ export interface FileRouteTypes {
     | '/'
     | '/access'
     | '/authorize'
+    | '/body'
+    | '/cafe'
     | '/garmin'
     | '/healthz'
     | '/login'
     | '/mcp'
+    | '/nutrition'
     | '/password'
+    | '/renfo'
     | '/runs'
     | '/setup'
     | '/sleep'
     | '/.well-known/$'
     | '/activities/$id'
+    | '/anatomy/$file'
     | '/api/$'
     | '/auth/login'
     | '/auth/logout'
     | '/auth/password'
     | '/auth/setup'
+    | '/demo/$'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/ortho/$'
+    | '/races/$slug'
+    | '/renfo/exercices'
+    | '/renfo/seance'
     | '/rpc/$'
+    | '/terrain/$'
     | '/withings/callback'
     | '/withings/connect'
     | '/activities/'
+    | '/races/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/access'
     | '/authorize'
+    | '/body'
+    | '/cafe'
     | '/garmin'
     | '/healthz'
     | '/login'
     | '/mcp'
+    | '/nutrition'
     | '/password'
+    | '/renfo'
     | '/runs'
     | '/setup'
     | '/sleep'
     | '/.well-known/$'
     | '/activities/$id'
+    | '/anatomy/$file'
     | '/api/$'
     | '/auth/login'
     | '/auth/logout'
     | '/auth/password'
     | '/auth/setup'
+    | '/demo/$'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/ortho/$'
+    | '/races/$slug'
+    | '/renfo/exercices'
+    | '/renfo/seance'
     | '/rpc/$'
+    | '/terrain/$'
     | '/withings/callback'
     | '/withings/connect'
     | '/activities'
+    | '/races'
   id:
     | '__root__'
     | '/'
     | '/access'
     | '/authorize'
+    | '/body'
+    | '/cafe'
     | '/garmin'
     | '/healthz'
     | '/login'
     | '/mcp'
+    | '/nutrition'
     | '/password'
+    | '/renfo'
     | '/runs'
     | '/setup'
     | '/sleep'
     | '/.well-known/$'
     | '/activities/$id'
+    | '/anatomy/$file'
     | '/api/$'
     | '/auth/login'
     | '/auth/logout'
     | '/auth/password'
     | '/auth/setup'
+    | '/demo/$'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/ortho/$'
+    | '/races/$slug'
+    | '/renfo_/exercices'
+    | '/renfo_/seance'
     | '/rpc/$'
+    | '/terrain/$'
     | '/withings/callback'
     | '/withings/connect'
     | '/activities/'
+    | '/races/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccessRoute: typeof AccessRoute
   AuthorizeRoute: typeof AuthorizeRoute
+  BodyRoute: typeof BodyRoute
+  CafeRoute: typeof CafeRoute
   GarminRoute: typeof GarminRoute
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
+  NutritionRoute: typeof NutritionRoute
   PasswordRoute: typeof PasswordRoute
+  RenfoRoute: typeof RenfoRoute
   RunsRoute: typeof RunsRoute
   SetupRoute: typeof SetupRoute
   SleepRoute: typeof SleepRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ActivitiesIdRoute: typeof ActivitiesIdRoute
+  AnatomyFileRoute: typeof AnatomyFileRoute
   ApiSplatRoute: typeof ApiSplatRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
   AuthPasswordRoute: typeof AuthPasswordRoute
   AuthSetupRoute: typeof AuthSetupRoute
+  DemoSplatRoute: typeof DemoSplatRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthRevokeRoute: typeof OauthRevokeRoute
   OauthTokenRoute: typeof OauthTokenRoute
+  OrthoSplatRoute: typeof OrthoSplatRoute
+  RacesSlugRoute: typeof RacesSlugRoute
+  RenfoExercicesRoute: typeof RenfoExercicesRoute
+  RenfoSeanceRoute: typeof RenfoSeanceRoute
   RpcSplatRoute: typeof RpcSplatRoute
+  TerrainSplatRoute: typeof TerrainSplatRoute
   WithingsCallbackRoute: typeof WithingsCallbackRoute
   WithingsConnectRoute: typeof WithingsConnectRoute
   ActivitiesIndexRoute: typeof ActivitiesIndexRoute
+  RacesIndexRoute: typeof RacesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -389,6 +545,20 @@ declare module '@tanstack/react-router' {
       path: '/authorize'
       fullPath: '/authorize'
       preLoaderRoute: typeof AuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/body': {
+      id: '/body'
+      path: '/body'
+      fullPath: '/body'
+      preLoaderRoute: typeof BodyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cafe': {
+      id: '/cafe'
+      path: '/cafe'
+      fullPath: '/cafe'
+      preLoaderRoute: typeof CafeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/garmin': {
@@ -419,11 +589,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/nutrition': {
+      id: '/nutrition'
+      path: '/nutrition'
+      fullPath: '/nutrition'
+      preLoaderRoute: typeof NutritionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/password': {
       id: '/password'
       path: '/password'
       fullPath: '/password'
       preLoaderRoute: typeof PasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/renfo': {
+      id: '/renfo'
+      path: '/renfo'
+      fullPath: '/renfo'
+      preLoaderRoute: typeof RenfoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/runs': {
@@ -468,6 +652,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ActivitiesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/anatomy/$file': {
+      id: '/anatomy/$file'
+      path: '/anatomy/$file'
+      fullPath: '/anatomy/$file'
+      preLoaderRoute: typeof AnatomyFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -503,6 +694,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/demo/$': {
+      id: '/demo/$'
+      path: '/demo/$'
+      fullPath: '/demo/$'
+      preLoaderRoute: typeof DemoSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/oauth/authorize': {
       id: '/oauth/authorize'
       path: '/oauth/authorize'
@@ -531,11 +729,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OauthTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ortho/$': {
+      id: '/ortho/$'
+      path: '/ortho/$'
+      fullPath: '/ortho/$'
+      preLoaderRoute: typeof OrthoSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/races/': {
+      id: '/races/'
+      path: '/races'
+      fullPath: '/races/'
+      preLoaderRoute: typeof RacesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/races/$slug': {
+      id: '/races/$slug'
+      path: '/races/$slug'
+      fullPath: '/races/$slug'
+      preLoaderRoute: typeof RacesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/renfo_/exercices': {
+      id: '/renfo_/exercices'
+      path: '/renfo/exercices'
+      fullPath: '/renfo/exercices'
+      preLoaderRoute: typeof RenfoExercicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/renfo_/seance': {
+      id: '/renfo_/seance'
+      path: '/renfo/seance'
+      fullPath: '/renfo/seance'
+      preLoaderRoute: typeof RenfoSeanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rpc/$': {
       id: '/rpc/$'
       path: '/rpc/$'
       fullPath: '/rpc/$'
       preLoaderRoute: typeof RpcSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terrain/$': {
+      id: '/terrain/$'
+      path: '/terrain/$'
+      fullPath: '/terrain/$'
+      preLoaderRoute: typeof TerrainSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/withings/callback': {
@@ -559,29 +799,41 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccessRoute: AccessRoute,
   AuthorizeRoute: AuthorizeRoute,
+  BodyRoute: BodyRoute,
+  CafeRoute: CafeRoute,
   GarminRoute: GarminRoute,
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
+  NutritionRoute: NutritionRoute,
   PasswordRoute: PasswordRoute,
+  RenfoRoute: RenfoRoute,
   RunsRoute: RunsRoute,
   SetupRoute: SetupRoute,
   SleepRoute: SleepRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ActivitiesIdRoute: ActivitiesIdRoute,
+  AnatomyFileRoute: AnatomyFileRoute,
   ApiSplatRoute: ApiSplatRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,
   AuthPasswordRoute: AuthPasswordRoute,
   AuthSetupRoute: AuthSetupRoute,
+  DemoSplatRoute: DemoSplatRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
   OauthRevokeRoute: OauthRevokeRoute,
   OauthTokenRoute: OauthTokenRoute,
+  OrthoSplatRoute: OrthoSplatRoute,
+  RacesSlugRoute: RacesSlugRoute,
+  RenfoExercicesRoute: RenfoExercicesRoute,
+  RenfoSeanceRoute: RenfoSeanceRoute,
   RpcSplatRoute: RpcSplatRoute,
+  TerrainSplatRoute: TerrainSplatRoute,
   WithingsCallbackRoute: WithingsCallbackRoute,
   WithingsConnectRoute: WithingsConnectRoute,
   ActivitiesIndexRoute: ActivitiesIndexRoute,
+  RacesIndexRoute: RacesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -8,6 +8,7 @@ import {
   apiSummary,
   dailyFile,
   dataDir,
+  exerciseSetsAnswer,
   fitRun,
   put,
   rows,
@@ -113,6 +114,74 @@ layer(TestLayer, { excludeTestServices: true })('Ingest', (it) => {
     })
   )
 
+  it.effect('files a strength session’s sets: the FIT file’s, then Connect’s over them', () =>
+    Effect.gen(function* () {
+      const strength = {
+        activityName: 'Renfo A - lun 30/11 - Lourd et lent',
+        activityType: { typeId: 13, typeKey: 'strength_training' },
+        startTimeLocal: '2026-11-30 19:00:00',
+        startTimeGMT: '2026-11-30 18:00:00',
+        distance: null,
+      }
+      yield* put(
+        'fit/2026/7001.fit',
+        fitRun({
+          start: new Date('2026-11-30T18:00:00Z'),
+          sport: 'training',
+          sets: [{ category: 'lunge', subtype: 7, reps: 10, weight: 12.5, duration: 48 }],
+        })
+      )
+      yield* put('connect/activities/2026/7001.json', apiSummary(7001, strength))
+      yield* run()
+      const sets = sql`SELECT idx, category, exercise_name, reps, weight_kg, duration_s, source
+        FROM strength_sets WHERE activity_id = 7001 ORDER BY idx`
+      expect(yield* rows(sets)).toEqual([
+        {
+          idx: 0,
+          category: 'LUNGE',
+          exercise_name: 'BARBELL_BULGARIAN_SPLIT_SQUAT',
+          reps: 10,
+          weight_kg: 12.5,
+          duration_s: 48,
+          source: 'fit',
+        },
+      ])
+      expect(yield* rows(sql`SELECT sport FROM activities WHERE id = 7001`)).toEqual([
+        { sport: 'strength_training' },
+      ])
+
+      // The sync fetched Connect's exercise sets (corrected there): they replace the watch's
+      yield* put('connect/strength/2026/7001.json', exerciseSetsAnswer(7001))
+      expect(yield* run()).toMatchObject({ files: 1, activities: 1, errors: [] })
+      expect((yield* rows(sets)).map((set) => [set['exercise_name'], set['source']])).toEqual([
+        ['DUMBBELL_BULGARIAN_SPLIT_SQUAT', 'connect'],
+        ['SIDE_PLANK_WITH_FEET_ON_BENCH', 'connect'],
+        [null, 'connect'],
+      ])
+
+      // Not Connect's answer: said so, the FIT file's sets back
+      yield* put('connect/strength/2026/7001.json', { message: 'not found' })
+      const root = yield* dataDir
+      utimesSync(
+        join(root, 'connect/strength/2026/7001.json'),
+        new Date(),
+        new Date(Date.now() + 5000)
+      )
+      expect((yield* run()).errors).toEqual(['connect/strength/2026/7001.json: not exercise sets'])
+      expect((yield* rows(sets)).map((set) => set['source'])).toEqual(['fit'])
+
+      // Rebuilt from data/ alone
+      yield* put('connect/strength/2026/7001.json', exerciseSetsAnswer(7001))
+      utimesSync(
+        join(root, 'connect/strength/2026/7001.json'),
+        new Date(),
+        new Date(Date.now() + 10_000)
+      )
+      yield* run({ rebuild: true })
+      expect(yield* rows(sql`SELECT count(*) AS n FROM strength_sets`)).toEqual([{ n: 3 }])
+    })
+  )
+
   it.effect('records a broken file, and keeps going', () =>
     Effect.gen(function* () {
       yield* put('fit/2025/201.fit', 'not a fit file')
@@ -211,6 +280,43 @@ layer(TestLayer, { excludeTestServices: true })('Ingest', (it) => {
       // Rebuilt from the files: the same rows
       yield* run({ rebuild: true })
       expect(yield* weighIns).toEqual(withingsRows)
+    })
+  )
+
+  it.effect('files the journal: a note per file, its body as JSON, kept across a rebuild', () =>
+    Effect.gen(function* () {
+      const note = { time: '2024-04-02T18:30:00.000Z', day: '2024-04-02', text: 'Quadri raide' }
+      const pinned = {
+        time: '2024-04-03T07:00:00.000Z',
+        day: '2024-04-03',
+        text: 'Douleur vive 6/10',
+        body: {
+          structure: 'vastus_lateralis_r',
+          side: 'right',
+          point: [-0.12, 0.62, 0.03],
+          pain: 6,
+          kind: 'vive',
+          when: ['descente', 'escaliers'],
+          since: '2024-03-31',
+        },
+      }
+      yield* put('journal/2024/2024-04-02T18-30-00.000Z.json', note)
+      yield* put('journal/2024/2024-04-03T07-00-00.000Z.json', pinned)
+      yield* put('journal/2024/broken.json', { day: '2024-04-02', text: '' })
+      yield* put('journal/2024/bad-body.json', { ...pinned, body: { ...pinned.body, pain: 11 } })
+      const summary = yield* run()
+      expect(summary.errors).toEqual([
+        'journal/2024/bad-body.json: not a journal note',
+        'journal/2024/broken.json: not a journal note',
+      ])
+      const notes = rows(sql`SELECT time, day, text, body FROM journal ORDER BY time`)
+      const filed = [
+        { ...note, body: null },
+        { ...pinned, body: JSON.stringify(pinned.body) },
+      ]
+      expect(yield* notes).toEqual(filed)
+      yield* run({ rebuild: true })
+      expect(yield* notes).toEqual(filed)
     })
   )
 })

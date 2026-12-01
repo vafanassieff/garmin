@@ -9,6 +9,12 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core'
 
+import type { DrinkKind, Instant } from './caffeine/intake.ts'
+import type { NoteBody } from './journal/note.ts'
+import type { MealKind } from './meals/meal.ts'
+import type { Effort, Equipment } from './strength/loads.ts'
+import type { LogSource } from './strength/log.ts'
+
 // The schema; `pnpm db:generate <name>` writes its next migration into drizzle/. Every row is
 // rebuilt from the raw files of data/ (see ingest.ts), so a column can always be added and filled
 // by `pnpm ingest --rebuild`. Timestamps are ISO 8601 UTC text, local times
@@ -134,6 +140,72 @@ export const samples = sqliteTable(
   (table) => [primaryKey({ columns: [table.activity_id, table.t] })]
 )
 
+// A strength session's active sets, in order (see strength/sets.ts): Garmin Connect's exercise
+// sets when the sync fetched them (connect/strength/YYYY/<id>.json, what the user corrected in
+// Connect), else the FIT file's set messages
+export const strengthSets = sqliteTable(
+  'strength_sets',
+  {
+    activity_id: integer()
+      .notNull()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    idx: integer().notNull(),
+    start_time: text(),
+    // Garmin's catalog keys (exercises.json: LUNGE, DUMBBELL_BULGARIAN_SPLIT_SQUAT); null when the
+    // watch did not know the exercise
+    category: text(),
+    exercise_name: text(),
+    reps: integer(),
+    weight_kg: real(),
+    duration_s: real(),
+    // connect or fit
+    source: text().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.activity_id, table.idx] }),
+    index('strength_sets_exercise').on(table.category, table.exercise_name),
+  ]
+)
+
+// The sets of the sessions done in the web app's session player, one file per session in
+// data/strength/log/ (see strength/log.ts); rebuilt whenever one of them changes or goes
+export const strengthLog = sqliteTable(
+  'strength_log',
+  {
+    // The instant the session started, its key
+    session_time: text().$type<Instant>().notNull(),
+    idx: integer().notNull(),
+    // Its day in Paris
+    day: text().notNull(),
+    finished: text().notNull(),
+    // program (the programme's session A, B…) or home (a home session: chaise-jambes…)
+    source: text().$type<LogSource>().notNull(),
+    session: text().notNull(),
+    title: text().notNull(),
+    // The exercise's id (the programme's or the home session's) and its French name
+    exercise: text().notNull(),
+    name: text().notNull(),
+    set_no: integer().notNull(),
+    // left, right or null
+    side: text().$type<'left' | 'right'>(),
+    reps: integer(),
+    // Each hand's for dumbbells
+    weight_kg: real(),
+    seconds: integer(),
+    // easy (3 reps or more left), right (1-2), hard (none)
+    effort: text().$type<Effort>(),
+    target_reps: integer(),
+    target_seconds: integer(),
+    target_kg: real(),
+    equipment: text().$type<Equipment>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.session_time, table.idx] }),
+    index('strength_log_day').on(table.day),
+    index('strength_log_exercise').on(table.exercise),
+  ]
+)
+
 // One per day, from Garmin Connect's daily files (and the export's): the sleep is the night ending
 // that morning, as in Garmin Connect
 export const daily = sqliteTable('daily', {
@@ -175,6 +247,7 @@ export const daily = sqliteTable('daily', {
   readiness: integer(),
   readiness_level: text(),
   readiness_feedback: text(),
+  // Garmin's recovery time left, in hours
   recovery_time_h: integer(),
   acute_load: real(),
   chronic_load: real(),
@@ -225,6 +298,52 @@ export const plannedWorkouts = sqliteTable(
     steps: text(),
   },
   (table) => [index('planned_workouts_day').on(table.day)]
+)
+
+// The user's notes (the MCP's log_note), one file each in data/journal/ (see journal/note.ts)
+export const journal = sqliteTable(
+  'journal',
+  {
+    // The instant it was written
+    time: text().primaryKey(),
+    // The day it is about
+    day: text().notNull(),
+    text: text().notNull(),
+    // A pain pinned on the body map, as JSON (see journal/note.ts's NoteBody); NULL otherwise
+    body: text({ mode: 'json' }).$type<NoteBody>(),
+  },
+  (table) => [index('journal_day').on(table.day)]
+)
+
+// The caffeine the user drank (the MCP's log_caffeine, the Café card), one file each in
+// data/caffeine/ (see caffeine/intake.ts); rebuilt whenever one of them changes or goes
+export const caffeine = sqliteTable(
+  'caffeine',
+  {
+    // The instant it was drunk
+    time: text().$type<Instant>().primaryKey(),
+    // Its day in Paris
+    day: text().notNull(),
+    kind: text().$type<DrinkKind>().notNull(),
+    mg: real().notNull(),
+    note: text(),
+  },
+  (table) => [index('caffeine_day').on(table.day)]
+)
+
+// When the user ate (the MCP's log_meal, the /sleep page's card), one file each in data/meals/ (see
+// meals/meal.ts); rebuilt whenever one of them changes or goes
+export const meals = sqliteTable(
+  'meals',
+  {
+    // The instant eaten
+    time: text().$type<Instant>().primaryKey(),
+    // Its day in Paris
+    day: text().notNull(),
+    kind: text().$type<MealKind>().notNull(),
+    note: text(),
+  },
+  (table) => [index('meals_day').on(table.day)]
 )
 
 // Every file of data/ ingested: one whose size and mtime have not changed is not read again

@@ -11,6 +11,7 @@ import {
   exportBody,
   exportDaily,
   plannedFromCalendar,
+  plannedFromMonths,
 } from './connect.ts'
 
 describe('activities', () => {
@@ -82,6 +83,8 @@ describe('days', () => {
       steps: 8420,
       readiness: 88,
       readiness_level: 'HIGH',
+      // Garmin's 360 minutes
+      recovery_time_h: 6,
       acute_load: 61,
       vo2max: 51.3,
       race_half_s: 6440,
@@ -225,4 +228,27 @@ it("describes a calendar's workouts step by step", () => {
       steps: 'warmup 15:00 HR 120-145\n3× [interval 10:00 pace 5:20/km-5:30/km, recovery 400 m]',
     },
   ])
+})
+
+it("takes a day's entries from its own month's file, a neighbour's only without one", () => {
+  const entry = (id: number, date: string) => ({ id, itemType: 'workout', title: `W${id}`, date })
+  const days = (months: Parameters<typeof plannedFromMonths>[0]) =>
+    plannedFromMonths(months, () => undefined).map((row) => `${row.id} ${row.day}`)
+  // November refreshed after 29/11's entry (1) was deleted; December's file, older, still has it.
+  // December's own 02/12 entry (3) was moved off November's grid, which still showed it as 2
+  const november = { month: '2026-11', json: { calendarItems: [entry(2, '2026-12-01')] } }
+  const december = {
+    month: '2026-12',
+    json: { calendarItems: [entry(1, '2026-11-29'), entry(3, '2026-12-02')] },
+  }
+  expect(days([november, december])).toEqual(['3 2026-12-02'])
+  // Without December's file, November's grid is all there is of its first days
+  expect(days([november])).toEqual(['2 2026-12-01'])
+  // An entry moved across months, each file dating it in its own month: one row (the id is the key)
+  const moved = days([
+    { month: '2026-11', json: { calendarItems: [entry(4, '2026-11-30')] } },
+    { month: '2026-12', json: { calendarItems: [entry(4, '2026-12-02')] } },
+  ])
+  expect(moved).toHaveLength(1)
+  expect(moved[0]).toMatch(/^4 /u)
 })

@@ -1,0 +1,70 @@
+# Jarvis on a VPS (see README.md here): the app, and Caddy in front of it for HTTPS on DOMAIN
+# (profile "public"). Without that profile the app answers on the VPS's loopback only, for
+# `tailscale serve`. Its settings come from .env beside this file; the Withings app's from
+# withings.env.
+name: jarvis
+
+services:
+  app:
+    # The image CI pushes (deploy.sh pulls it); deploy.sh --build builds it from the checkout in src/
+    image: ${IMAGE:-ghcr.io/azurwastaken/garmin:jarvis}
+    build:
+      context: ./src
+      labels:
+        org.opencontainers.image.revision: ${GIT_REVISION:-unknown}
+    restart: unless-stopped
+    env_file:
+      - path: withings.env
+        required: false
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      # Both owned by uid 1000 (the image's node user), 0700
+      - ./data:/data
+      - ./session:/session
+    # Never public: Caddy reaches app:3000 on this project's network, tailscale serve the loopback.
+    # Docker's published ports bypass ufw, so this bind is what keeps it off the internet.
+    ports:
+      - 127.0.0.1:3000:3000
+    healthcheck:
+      # The image has no curl
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The migrations and the first ingest run at boot
+      start_period: 60s
+      start_interval: 2s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+
+  caddy:
+    image: caddy:2.11-alpine
+    profiles: [public]
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    environment:
+      # Empty without the profile: compose reads them either way
+      DOMAIN: ${DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates and the ACME account: kept across restarts (Let's Encrypt's rate limits)
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

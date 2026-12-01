@@ -19,7 +19,7 @@ export const Route = createFileRoute('/login')({
 function Login() {
   const { next, error } = Route.useSearch()
   return (
-    <div className="shell" style={{ maxWidth: 420, paddingTop: '12vh' }}>
+    <div className="shell" style={{ maxWidth: 408, paddingTop: '12vh' }}>
       <div className="card">
         <h1>Garmin</h1>
         <p className="sub">Le mot de passe de l'app (le même que le jeton du MCP).</p>

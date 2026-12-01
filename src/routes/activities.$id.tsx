@@ -1,13 +1,18 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import mapCss from 'maplibre-gl/dist/maplibre-gl.css?url'
 import { useState } from 'react'
 
 import { api } from '#src/api/client.ts'
+import { AreaStatus, useAreaDownload } from '#src/components/area-download.tsx'
 import { LineChart, RouteMap, SegmentedBar } from '#src/components/charts.tsx'
 import { duration, fmt, hours, localTime, longDay, pace, sport } from '#src/components/format.ts'
 import { zoneParts } from '#src/components/parts.ts'
+import { RaceMap } from '#src/components/race-map.tsx'
+import { minuteIndexAt, pointAtTime } from '#src/components/track-time.ts'
 
-// One activity: its numbers, its route, its time per HR zone, its pace, HR and altitude minute by
-// minute (one crosshair for the three), its kilometres and laps
+// One activity: its numbers, its route (flat, or in 3D on the relief as a race's), its time per HR
+// zone, its pace, HR and altitude minute by minute, its kilometres and laps. One cursor for the 3D
+// map and the three charts: hover either, the other follows (the map's flight too).
 export const Route = createFileRoute('/activities/$id')({
   loader: async ({ params }) => {
     const id = Number(params.id)
@@ -18,6 +23,7 @@ export const Route = createFileRoute('/activities/$id')({
   },
   head: ({ loaderData }) => ({
     meta: [{ title: `Garmin · ${loaderData?.name ?? 'activité'}` }],
+    links: [{ rel: 'stylesheet', href: mapCss }],
   }),
   // Keyed by the activity: another one starts with its own state (no crosshair carried over)
   component: () => {
@@ -54,6 +60,15 @@ function Fact({
   )
 }
 
+// An activity has no segments, aid stations or cutoffs to mark on its map
+const NONE: ReadonlyArray<never> = []
+
+// The route is drawn flat with no tiles at all, so nothing about where you run leaves the app.
+// The 3D map stands on this server's own tiles only: shown at once when a local area holds the
+// route (a race's, an earlier run's). Elsewhere "Voir en 3D" asks the server to download the
+// area's IGN relief and photos (races/areas.ts): IGN then receives a rectangle around the run,
+// from the server, never from the browser. Each new place is asked for by its own click.
+
 const INTENSITY: Record<string, string> = {
   active: 'effort',
   rest: 'repos',
@@ -65,7 +80,29 @@ const INTENSITY: Record<string, string> = {
 
 function Activity() {
   const a = Route.useLoaderData()
-  const [hover, setHover] = useState<number | null>(null)
+  // The cursor: a minute of the charts, or a point of the map's track, whichever was hovered last
+  const [chartHover, setChartHover] = useState<number | null>(null)
+  const [mapHover, setMapHover] = useState<number | null>(null)
+  const firstMinute = a.minutes[0]?.minute ?? 0
+  const minuteHover =
+    chartHover ??
+    (mapHover === null ? null : minuteIndexAt(a.track, mapHover, firstMinute, a.minutes.length))
+  const mapCursor =
+    mapHover ??
+    (chartHover === null ? null : pointAtTime(a.track, (firstMinute + chartHover) * 60 + 30))
+  const cursor = mapCursor === null ? undefined : a.track[mapCursor]
+  const mappable = a.track.length > 1 && a.dem !== null && a.bounds !== null
+  const local = a.dem !== null && a.dem.area !== null
+  const threeD = mappable && local
+  const area = useAreaDownload({ activity: a.id }, mappable && !local)
+  const hoverChart = (index: number | null) => {
+    setMapHover(null)
+    setChartHover(index)
+  }
+  const hoverMap = (index: number | null) => {
+    setChartHover(null)
+    setMapHover(index)
+  }
   const label = (minute: number) => `${minute} min`
   const series = (value: (m: (typeof a.minutes)[number]) => number | null) =>
     a.minutes.map((m) => ({ key: String(m.minute), label: label(m.minute), value: value(m) }))
@@ -141,20 +178,64 @@ function Activity() {
         )}
       </section>
 
-      <div className="grid cols-2" style={{ marginTop: 14 }}>
-        <section className="card" style={{ marginTop: 0 }}>
-          <h2>Tracé</h2>
-          <RouteMap points={a.route} title={`Tracé de ${a.name ?? 'l’activité'}`} />
-        </section>
-        <section className="card" style={{ marginTop: 0 }}>
-          <h2>Temps par zone de FC</h2>
-          {a.zones === null ? (
-            <p className="note muted">Pas de zones pour cette activité.</p>
-          ) : (
-            <SegmentedBar parts={zoneParts(a.zones)} format={hours} title="Temps par zone de FC" />
-          )}
-        </section>
-      </div>
+      <section className="card">
+        <div className="heading">
+          <h2>{threeD ? 'Tracé en 3D' : 'Tracé'}</h2>
+          {mappable && !local ? (
+            <button type="button" className="secondary" onClick={area.start} disabled={area.busy}>
+              Voir en 3D
+            </button>
+          ) : null}
+        </div>
+        {threeD && a.bounds !== null ? (
+          <>
+            <div className="hud-map">
+              <RaceMap
+                track={a.track}
+                cuts={NONE}
+                marks={NONE}
+                dem={a.dem}
+                ortho={a.ortho}
+                bounds={a.bounds}
+                hover={mapCursor}
+                onHover={hoverMap}
+              />
+            </div>
+            <p className="hud-readout" aria-live="polite">
+              {cursor === undefined ? (
+                'Survole le tracé ou les courbes'
+              ) : (
+                <>
+                  km {fmt(cursor[3] / 1000, 2)}
+                  {hasAlt ? ` · ${fmt(cursor[2])} m` : ''}
+                  {cursor[4] === null ? '' : ` · ${duration(cursor[4])}`}
+                </>
+              )}
+            </p>
+          </>
+        ) : (
+          <>
+            <RouteMap points={a.route} title={`Tracé de ${a.name ?? 'l’activité'}`} />
+            {mappable && !local ? (
+              <div className="race-area">
+                <AreaStatus
+                  progress={area.progress}
+                  idle="La 3D télécharge une fois, depuis le serveur, le relief et les photos IGN de la zone : IGN (et AWS hors de France) reçoit un rectangle autour de la sortie."
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Temps par zone de FC</h2>
+        {a.zones === null ? (
+          <p className="note muted">Pas de zones pour cette activité.</p>
+        ) : (
+          <SegmentedBar parts={zoneParts(a.zones)} format={hours} title="Temps par zone de FC" />
+        )}
+      </section>
 
       {a.minutes.length > 1 ? (
         <section className="card">
@@ -173,8 +254,8 @@ function Activity() {
                   title="Allure"
                   invert
                   height={130}
-                  hover={hover}
-                  onHover={setHover}
+                  hover={minuteHover}
+                  onHover={hoverChart}
                 />
               </>
             ) : (
@@ -186,8 +267,8 @@ function Activity() {
                   format={(v) => fmt(v, 1)}
                   title="Vitesse"
                   height={130}
-                  hover={hover}
-                  onHover={setHover}
+                  hover={minuteHover}
+                  onHover={hoverChart}
                 />
               </>
             )}
@@ -200,8 +281,8 @@ function Activity() {
                   format={(v) => fmt(v)}
                   title="FC"
                   height={130}
-                  hover={hover}
-                  onHover={setHover}
+                  hover={minuteHover}
+                  onHover={hoverChart}
                 />
               </>
             ) : null}
@@ -214,8 +295,8 @@ function Activity() {
                   format={(v) => fmt(v)}
                   title="Altitude"
                   height={110}
-                  hover={hover}
-                  onHover={setHover}
+                  hover={minuteHover}
+                  onHover={hoverChart}
                 />
               </>
             ) : null}

@@ -2,10 +2,11 @@ name: CI
 
 # Checks every push and pull request; on main, once they pass, builds and pushes the image the
 # server deploys by itself (it pulls :latest every 5 minutes, see the server repo's
-# garmin-app-update)
+# garmin-app-update); on jarvis (a fork's branch), :jarvis, which deploy/deploy.sh pulls. The image
+# is the repository owner's: ghcr.io/<owner>/garmin
 on:
   push:
-    branches: [main]
+    branches: [main, jarvis]
   pull_request:
   workflow_dispatch:
 
@@ -56,8 +57,8 @@ jobs:
 
   image:
     needs: check
-    # :latest is what the server deploys: from main only
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # :latest is what the server deploys: from main only; :jarvis from jarvis
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/jarvis') && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -76,6 +77,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # The registry wants it in lower case; main's tag is :latest, another branch's its name
+      - name: Name the image
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ github.ref_name == 'main' && 'latest' || github.ref_name }}
+        run: |
+          echo "name=ghcr.io/${OWNER,,}/garmin" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -92,11 +103,12 @@ jobs:
         with:
           context: .
           file: Dockerfile
-          platforms: linux/amd64
+          # The build stages run on the runner's platform, the last one only copies: no emulation
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/vafanassieff/garmin:latest
-            ghcr.io/vafanassieff/garmin:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
           # The server logs the revision it deploys (garmin-app-update)
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -108,10 +120,10 @@ jobs:
           cache-to: type=gha,mode=max
 
       # Proves the image was built here, by this workflow, from this commit:
-      # gh attestation verify oci://ghcr.io/vafanassieff/garmin:latest --repo vafanassieff/garmin
+      # gh attestation verify oci://ghcr.io/<owner>/garmin:latest --repo <owner>/garmin
       - name: Attest the build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/vafanassieff/garmin
+          subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true

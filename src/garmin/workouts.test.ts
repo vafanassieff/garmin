@@ -62,10 +62,13 @@ const handle = ({ method, url, body }: FakeRequest): Response => {
     return new Response(null, { status: 204 })
   }
   if (month !== null && method === 'GET') {
-    const prefix = `${month[1]}-${String(Number(month[2]) + 1).padStart(2, '0')}`
+    // Garmin answers the month's grid: the weeks around it too (here a week either side)
+    const [year, index] = [Number(month[1]), Number(month[2])]
+    const from = new Date(Date.UTC(year, index, 1 - 7)).toISOString().slice(0, 10)
+    const to = new Date(Date.UTC(year, index + 1, 7)).toISOString().slice(0, 10)
     return json({
       calendarItems: calendar
-        .filter((entry) => entry.date.startsWith(prefix))
+        .filter((entry) => entry.date >= from && entry.date <= to)
         .map((entry) => ({ ...entry, itemType: 'workout', sportTypeKey: 'running' })),
     })
   }
@@ -267,6 +270,28 @@ layer(TestLayer, { excludeTestServices: true })('GarminWorkouts', (it) => {
       expect(done.still_planned).toEqual([])
       expect(yield* planned()).toEqual([])
       expect(yield* workouts.library({})).toEqual([])
+    })
+  )
+
+  it.effect("forgets a deleted entry that a neighbouring month's grid still shows", () =>
+    Effect.gen(function* () {
+      const workouts = yield* GarminWorkouts
+      const sunday = (yield* workouts.create(EASY, { schedule: ['2027-03-28'] })) as {
+        workout_id: number
+      }
+      // April's grid starts in March: its file now holds the 28/03 entry too
+      yield* workouts.create(
+        { ...EASY, name: 'Test - fri 02/04 - Easy' },
+        {
+          schedule: ['2027-04-02'],
+        }
+      )
+      // Deleting the 28/03 workout refreshes March only: April's file still shows it
+      const done = (yield* workouts.remove({ workout_id: sunday.workout_id, name: EASY.name })) as {
+        still_planned: Array<unknown>
+      }
+      expect(done.still_planned).toEqual([])
+      expect((yield* planned()).map((row) => row.day)).toEqual(['2027-04-02'])
     })
   )
 })

@@ -1,0 +1,26 @@
+# HTTPS for Jarvis on DOMAIN, with a Let's Encrypt certificate (ACME_EMAIL: its expiry notices;
+# `internal` for Caddy's own CA, in a test). Only this name is served: a request for another Host
+# gets no certificate and never reaches the app, whose OAuth URLs and cookies come from Host.
+# Caddy keeps Host and sets X-Forwarded-For to the peer it saw (a client's own is dropped): the
+# app's login throttle reads the last address of it.
+{$DOMAIN} {
+	tls {$ACME_EMAIL}
+
+	# The app sets these on its answers (src/start.ts); `?` fills them in only where missing, on
+	# Caddy's own answers (the redirect to HTTPS, an error while the app restarts)
+	header {
+		?Strict-Transport-Security "max-age=31536000"
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), payment=()"
+		-Server
+	}
+
+	# Compressed: only the static bundles and the body map's model (1 MB chunks, a 5.8 MB model),
+	# never the rest: compressing would buffer the MCP's event stream
+	@static path /assets/* /anatomy/*
+	encode @static zstd gzip
+
+	reverse_proxy app:3000
+}

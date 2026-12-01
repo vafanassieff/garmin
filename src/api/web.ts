@@ -1,14 +1,25 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 
+import { Caffeine } from '../caffeine/caffeine.ts'
+import { InstantSchema } from '../caffeine/intake.ts'
 import { explain, GarminLogin } from '../garmin/login.ts'
 import { GarminSync } from '../garmin/sync.ts'
+import { Nutrition } from '../nutrition/nutrition.ts'
 import { type GrantView, OAuth } from '../oauth/oauth.ts'
+import { SlugSchema } from '../races/race.ts'
+import { Races } from '../races/races.ts'
+import { Terrain } from '../races/terrain.ts'
+import { boundsOf, demFor, orthoFor } from '../races/terrarium.ts'
 import { Stats } from '../stats.ts'
+import { ExerciseId, LOG_SOURCES, SessionLogJson } from '../strength/log.ts'
+import { Logbook } from '../strength/logbook.ts'
+import { Strength } from '../strength/strength.ts'
 import { WithingsSession } from '../withings/session.ts'
 import { type WithingsStatus, withingsStatus, WithingsSync } from '../withings/sync.ts'
 
+import { areas } from './areas.ts'
 import { base, standard } from './base.ts'
-import { RUNS_SPANS, SLEEP_PERIODS } from './periods.ts'
+import { NUTRITION_SPANS, RUNS_SPANS, SLEEP_PERIODS } from './periods.ts'
 
 // sync_runs.warnings: the JSON array the sync wrote
 const decodeWarnings = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)))
@@ -91,7 +102,11 @@ export const web = {
     context.run(
       Effect.gen(function* () {
         const stats = yield* Stats
-        return { dashboard: yield* stats.dashboard, garmin: yield* garminView }
+        return {
+          dashboard: yield* stats.dashboard,
+          garmin: yield* garminView,
+          caffeine: yield* Caffeine.use((caffeine) => caffeine.today),
+        }
       })
     )
   ),
@@ -177,13 +192,140 @@ export const web = {
       context.run(Stats.use((stats) => stats.activities(input.sport)))
     ),
 
+  // An activity, and for its 3D map (when it has a route) the elevation tiles and the aerial photos
+  // of its area, as a race's
   activity: base
     .input(standard(Schema.Struct({ id: Schema.Int.check(Schema.isGreaterThan(0)) })))
-    .handler(({ input, context }) => context.run(Stats.use((stats) => stats.activity(input.id)))),
+    .handler(({ input, context }) =>
+      context.run(
+        Effect.gen(function* () {
+          const activity = yield* Stats.use((stats) => stats.activity(input.id))
+          if (activity === null) return null
+          const { bounds } = activity
+          if (bounds === null) return { ...activity, dem: null, ortho: null }
+          const terrain = yield* Terrain
+          return {
+            ...activity,
+            dem: demFor(yield* terrain.areas, bounds),
+            ortho: orthoFor(yield* terrain.photos, bounds),
+          }
+        })
+      )
+    ),
 
   sleep: base
     .input(standard(Schema.Struct({ days: Schema.Literals(SLEEP_PERIODS) })))
     .handler(({ input, context }) => context.run(Stats.use((stats) => stats.sleep(input.days)))),
+
+  // The weight trend over the span (days), today's target and the phase
+  nutrition: base
+    .input(standard(Schema.Struct({ span: Schema.Literals(NUTRITION_SPANS) })))
+    .handler(({ input, context }) =>
+      context.run(Nutrition.use((nutrition) => nutrition.view(input.span)))
+    ),
+
+  // The Renfo page: the programme, the week placed, the sessions done, the pains against the week
+  strength: base
+    .input(standard(Schema.Struct({ variant: Schema.Literals(['gym', 'maison']) })))
+    .handler(({ input, context }) =>
+      context.run(Strength.use((strength) => strength.view(input.variant)))
+    ),
+
+  // The session player: a session's steps, its exercises and their next loads; null when there is
+  // no session of that id
+  strengthRun: base
+    .input(
+      standard(
+        Schema.Struct({
+          source: Schema.Literals(LOG_SOURCES),
+          id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,40}$/u)),
+          variant: Schema.Literals(['gym', 'maison']),
+        })
+      )
+    )
+    .handler(({ input, context }) =>
+      context.run(Strength.use((strength) => strength.run(input.source, input.id, input.variant)))
+    ),
+
+  // Every exercise the app runs, with how it is shown done (the exercises' page)
+  strengthLibrary: base.handler(({ context }) =>
+    context.run(Strength.use((strength) => strength.library))
+  ),
+
+  // A session done in the player, into the logbook (its file, then its rows)
+  strengthSave: base
+    .input(standard(SessionLogJson))
+    .handler(({ input, context }) => context.run(Logbook.use((logbook) => logbook.save(input)))),
+
+  // A session of the logbook removed, by its time
+  strengthDelete: base
+    .input(standard(Schema.Struct({ time: InstantSchema })))
+    .handler(({ input, context }) =>
+      context.run(Logbook.use((logbook) => logbook.remove(input.time)))
+    ),
+
+  // A machine's settings (its seat, its pin; its load steps), empty to forget them
+  strengthMachine: base
+    .input(
+      standard(
+        Schema.Struct({
+          exercise: ExerciseId,
+          note: Schema.NullOr(Text(200)),
+          step_kg: Schema.NullOr(
+            Schema.Finite.check(Schema.isBetween({ minimum: 0.25, maximum: 25 }))
+          ),
+        })
+      )
+    )
+    .handler(({ input, context }) =>
+      context.run(
+        Logbook.use((logbook) =>
+          logbook.setMachine(input.exercise, {
+            note: input.note === null || input.note.trim() === '' ? null : input.note.trim(),
+            step_kg: input.step_kg,
+          })
+        )
+      )
+    ),
+
+  races: base.handler(({ context }) => context.run(Races.use((races) => races.list))),
+
+  // The /cafe page: 30 days of caffeine, today's curve, the nights compared
+  caffeine: base.handler(({ context }) => context.run(Caffeine.use((caffeine) => caffeine.page))),
+
+  // A race: get_race's view, its course point by point (every 25 m: lon, lat, altitude, metres
+  // from the start, predicted seconds or null) for the map and the profile, the elevation tiles
+  // to draw it on and the aerial photos to drape on them (or none), and the course's box for the
+  // map's first view
+  race: base.input(standard(Schema.Struct({ slug: SlugSchema }))).handler(({ input, context }) =>
+    context.run(
+      Effect.map(
+        Races.use((races) => races.get(input.slug)),
+        Option.match({
+          onNone: () => null,
+          onSome: ({ view, course, dem, ortho, times }) => ({
+            view,
+            dem,
+            ortho,
+            bounds: boundsOf(course),
+            track: course.map(
+              (p, i) =>
+                [
+                  Math.round(p.lon * 1e6) / 1e6,
+                  Math.round(p.lat * 1e6) / 1e6,
+                  Math.round(p.ele * 10) / 10,
+                  Math.round(p.d),
+                  times === null ? null : Math.round(times.t[i] ?? 0),
+                ] as const
+            ),
+          }),
+        })
+      )
+    )
+  ),
+
+  // A race's or a past run's map area of IGN relief and photos: its download and its progress
+  ...areas,
 
   // The applications allowed on the MCP through OAuth (see oauth/oauth.ts)
   access: base.handler(({ context }) =>

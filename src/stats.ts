@@ -1,10 +1,39 @@
-import { sql, type SQL } from 'drizzle-orm'
+import { between, desc, sql, type SQL } from 'drizzle-orm'
 import { Context, Effect, Layer } from 'effect'
 
-import { addDays, daysBetween, earlierDay, parisToday } from './days.ts'
+import { type ActivityTrackPoint, activityTrack } from './activity-track.ts'
+import { Anatomy, readableCatalog } from './anatomy/anatomy.ts'
+import { INSIGHT_MIN_DAYS } from './api/periods.ts'
+import {
+  addDays,
+  daysBetween,
+  earlierDay,
+  mondayOf,
+  parisMinutesFromNoon,
+  parisToday,
+  parisWall,
+} from './days.ts'
 import { Database, type DatabaseError } from './db.ts'
+import { namesOf } from './journal/history.ts'
+import type { MealRow } from './meals/meal.ts'
 import { mean, present, round } from './numbers.ts'
+import { dayType } from './nutrition/day-type.ts'
+import { Nutrition, sessionsOn, z4Floor } from './nutrition/nutrition.ts'
 import { decode, type Point } from './polyline.ts'
+import type { Bounds } from './races/terrarium.ts'
+import { journal } from './schema.ts'
+import {
+  firstDayRead,
+  insightsOf,
+  type MealTime,
+  type Note,
+  type SleepInsights,
+  sleptOnly,
+  startedBy,
+  supplementsSince,
+} from './sleep-insights.ts'
+import { Strength, type StrengthToday } from './strength/strength.ts'
+import { type Burn, plannedBurn, type Reading, verdict, type Verdict } from './today.ts'
 import { decoupling, kmSplits, type SamplePoint, type Split } from './tools.ts'
 
 // The web pages' numbers (routes/): plain JSON, computed in SQLite
@@ -57,8 +86,47 @@ export interface RecentActivity {
   readonly training_load: number | null
 }
 
+// A workout of today's Garmin calendar, and what it should burn
+export interface PlannedToday {
+  // Its calendar entry
+  readonly id: number
+  readonly name: string
+  readonly sport: string | null
+  readonly minutes: number | null
+  readonly steps: string | null
+  // Its calories as Garmin counts an activity's (resting ones included): its duration at the rate of
+  // that sport's activities over the 90 days before today; null without a duration or a rate
+  readonly kcal: number | null
+}
+
+// A note of the journal as the home page shows it: where a pinned pain is, in French
+export interface NoteLine {
+  readonly time: string
+  readonly day: string
+  readonly text: string
+  // "vaste latéral (quadriceps), côté droit"; the id without the catalog; null without a body
+  readonly where: string | null
+}
+
+// The morning: the verdict on the night, the day's plan and energy, the journal
+export interface Morning {
+  readonly verdict: Verdict
+  readonly planned: ReadonlyArray<PlannedToday>
+  // The mean total burn of the 28 days before today without an activity, plus the planned sessions
+  readonly burn: Burn
+  // The nutrition plan's protein a day; null when its file cannot be read
+  readonly protein_g: number | null
+  // A weigh-in today
+  readonly weighed: boolean
+  // The last 14 days', newest first
+  readonly notes: ReadonlyArray<NoteLine>
+  // Today's strength session: the calendar's, else the Renfo page's proposal; null without one
+  readonly strength: StrengthToday | null
+}
+
 export interface Dashboard {
   readonly today: string
+  readonly morning: Morning
   readonly totals: Totals
   readonly last7: Period
   readonly previous7: Period
@@ -207,6 +275,10 @@ export interface ActivityView {
   readonly decoupling_pct: number | null
   readonly zones: Zones | null
   readonly route: ReadonlyArray<Point>
+  // The route for the 3D map, every 25 m with the watch's altitude and time (activity-track.ts),
+  // and its box; empty and null without a route
+  readonly track: ReadonlyArray<ActivityTrackPoint>
+  readonly bounds: Bounds | null
   readonly minutes: ReadonlyArray<Minute>
   readonly splits: ReadonlyArray<Split>
   readonly laps: ReadonlyArray<Lap>
@@ -238,6 +310,8 @@ export interface SleepNight {
   readonly spo2_avg: number | null
   readonly body_battery_charged: number | null
   readonly body_battery_wake: number | null
+  // The morning's training readiness, after this night
+  readonly readiness: number | null
 }
 
 export interface SleepAverages {
@@ -267,6 +341,10 @@ export interface SleepView {
   readonly nights: ReadonlyArray<SleepNight>
   readonly averages: SleepAverages
   readonly previous: SleepAverages
+  // Over INSIGHT_MIN_DAYS days at least (sleep-insights.ts)
+  readonly insights: SleepInsights
+  // Today's meals (Paris), by time, each with its Paris clock (HH:MM)
+  readonly meals: ReadonlyArray<MealRow & { readonly clock: string }>
 }
 
 const RUN = `(sport LIKE '%running%')`
@@ -282,28 +360,6 @@ const PACE = `CASE WHEN distance_m > 0 AND moving_s > 0 THEN round(moving_s * 10
   WHEN avg_speed > 0 THEN round(1000 / avg_speed) END`
 const SPEED = `CASE WHEN distance_m > 0 AND moving_s > 0 THEN round(distance_m / moving_s * 3.6, 1)
   ELSE round(avg_speed * 3.6, 1) END`
-
-// The Monday of the ISO week of `day`
-const mondayOf = (day: string) =>
-  addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
-
-const parisClock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Paris',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
-// Minutes from noon (Paris time), so that a night's bedtime and wake time sort on one axis
-export const minutesFromNoon = (iso: string | null) => {
-  if (iso === null) return null
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return null
-  const parts = parisClock.formatToParts(date)
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value)
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value)
-  return (hour * 60 + minute - 720 + 1440) % 1440
-}
 
 export const sleepAverages = (nights: ReadonlyArray<SleepNight>): SleepAverages => {
   const slept = nights.filter((night) => night.sleep_s !== null)
@@ -340,8 +396,8 @@ export const sleepAverages = (nights: ReadonlyArray<SleepNight>): SleepAverages 
 // A night's bedtime and wake time as minutes from noon; woken after noon, past the axis's end
 // (over 1440), not before the bedtime
 export const withClock = (night: Omit<SleepNight, 'bed_min' | 'wake_min'>): SleepNight => {
-  const bed = minutesFromNoon(night.sleep_start)
-  const wake = minutesFromNoon(night.sleep_end)
+  const bed = parisMinutesFromNoon(night.sleep_start)
+  const wake = parisMinutesFromNoon(night.sleep_end)
   return {
     ...night,
     bed_min: bed,
@@ -388,12 +444,17 @@ export class Stats extends Context.Service<
     readonly activities: (sport: string | null) => Effect.Effect<ActivitiesView, DatabaseError>
     readonly activity: (id: number) => Effect.Effect<ActivityView | null, DatabaseError>
     readonly sleep: (span: SleepSpan) => Effect.Effect<SleepView, DatabaseError>
+    readonly sleepInsights: (span: SleepSpan) => Effect.Effect<SleepInsights, DatabaseError>
   }
 >()('garmin/Stats') {
   static readonly layer = Layer.effect(
     Stats,
     Effect.gen(function* () {
-      const { use } = yield* Database
+      const database = yield* Database
+      const { use } = database
+      const anatomy = yield* Anatomy
+      const nutrition = yield* Nutrition
+      const strength = yield* Strength
       const all = <A extends object>(query: SQL) => use((db) => db.all<A>(query))
 
       const period = (from: string, to: string) =>
@@ -406,6 +467,68 @@ export class Stats extends Context.Service<
             FROM activities WHERE day BETWEEN ${from} AND ${to}`),
           (rows) => rows[0] ?? { activities: 0, distance_km: 0, moving_h: 0, training_load: 0 }
         )
+
+      const morningOf = Effect.fnUntraced(function* (today: string) {
+        const readings = yield* all<Reading>(sql`
+          SELECT day, hrv, resting_hr, recovery_time_h FROM daily
+          WHERE day BETWEEN ${addDays(today, -28)} AND ${today}`)
+        const planned = yield* all<PlannedToday>(sql`
+          SELECT p.id, p.name, p.sport, p.steps, p.estimated_duration_s / 60.0 AS minutes,
+            (SELECT p.estimated_duration_s * sum(calories) * 1.0 / sum(${sql.raw(TIME)})
+              FROM activities
+              WHERE calories IS NOT NULL AND ${sql.raw(TIME)} > 0
+                AND day BETWEEN ${addDays(today, -90)} AND ${addDays(today, -1)}
+                AND (sport LIKE '%' || p.sport || '%' OR (p.sport = 'cycling' AND ${sql.raw(BIKE)}))
+            ) AS kcal
+          FROM planned_workouts p WHERE p.day = ${today} ORDER BY p.id`)
+        const [energy] = yield* all<{ rest_kcal: number | null; weighed: number }>(sql`
+          SELECT
+            (SELECT round(avg(total_kcal)) FROM daily d
+              WHERE d.day BETWEEN ${addDays(today, -28)} AND ${addDays(today, -1)}
+                AND d.total_kcal > 0
+                AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.day = d.day)) AS rest_kcal,
+            EXISTS (SELECT 1 FROM body WHERE day = ${today}) AS weighed`)
+        const journalRows = yield* use((db) =>
+          db
+            .select({
+              time: journal.time,
+              day: journal.day,
+              text: journal.text,
+              body: journal.body,
+            })
+            .from(journal)
+            .where(between(journal.day, addDays(today, -13), today))
+            .orderBy(desc(journal.day), desc(journal.time))
+            .all()
+        )
+        const catalog = journalRows.some((note) => note.body !== null)
+          ? yield* readableCatalog(anatomy)
+          : null
+        const notes = journalRows.map(({ body, ...note }): NoteLine => ({
+          ...note,
+          where: body === null ? null : (namesOf(catalog, body)?.label ?? body.structure),
+        }))
+        // The home page stays up when the plan's file is broken: /nutrition says why
+        const protein = yield* nutrition.plan.pipe(
+          Effect.map(({ plan }) => plan.protein_g),
+          Effect.catchTag('NutritionError', (error) =>
+            Effect.as(Effect.logWarning('the nutrition plan cannot be read', error), null)
+          )
+        )
+        return {
+          verdict: verdict(today, readings),
+          planned,
+          burn: plannedBurn(energy?.rest_kcal ?? null, planned),
+          protein_g: protein,
+          weighed: energy?.weighed === 1,
+          notes,
+          strength: yield* strength.today.pipe(
+            Effect.catchTag('StrengthError', (error) =>
+              Effect.as(Effect.logWarning('the strength programme cannot be read', error), null)
+            )
+          ),
+        } satisfies Morning
+      })
 
       const dashboard = Effect.gen(function* () {
         const today = yield* parisToday
@@ -461,6 +584,7 @@ export class Stats extends Context.Service<
           FROM activities ORDER BY start_local DESC LIMIT 12`)
         return {
           today,
+          morning: yield* morningOf(today),
           totals: totals ?? { activities: 0, first_day: null, days: 0, distance_km: 0 },
           last7,
           previous7,
@@ -556,7 +680,10 @@ export class Stats extends Context.Service<
 
       const activity = Effect.fn('Stats.activity')(function* (id: number) {
         const [row] = yield* all<
-          Omit<ActivityView, 'on_foot' | 'zones' | 'route' | 'minutes' | 'splits' | 'laps'> & {
+          Omit<
+            ActivityView,
+            'on_foot' | 'zones' | 'route' | 'track' | 'bounds' | 'minutes' | 'splits' | 'laps'
+          > & {
             on_foot: number
             polyline: string | null
             hr_z1_s: number | null
@@ -595,6 +722,8 @@ export class Stats extends Context.Service<
           ...rest
         } = row
         const zoned = [z1, z2, z3, z4, z5].some((value) => value !== null && value > 0)
+        const route = polyline === null ? [] : decode(polyline)
+        const mapped = activityTrack(route, samples)
         return {
           ...rest,
           on_foot: onFoot === 1,
@@ -602,7 +731,9 @@ export class Stats extends Context.Service<
           zones: zoned
             ? { z1_s: z1 ?? 0, z2_s: z2 ?? 0, z3_s: z3 ?? 0, z4_s: z4 ?? 0, z5_s: z5 ?? 0 }
             : null,
-          route: polyline === null ? [] : decode(polyline),
+          route,
+          track: mapped?.track ?? [],
+          bounds: mapped?.bounds ?? null,
           minutes: minutesOf(samples),
           splits: kmSplits(samples),
           laps,
@@ -611,7 +742,7 @@ export class Stats extends Context.Service<
 
       const NIGHT = sql`day, sleep_start, sleep_end, sleep_s, deep_s, light_s, rem_s, awake_s,
         nap_s, sleep_score, hrv, hrv_weekly, hrv_status, hrv_baseline_low, hrv_baseline_high,
-        resting_hr, respiration_avg, spo2_avg, body_battery_charged, body_battery_wake`
+        resting_hr, respiration_avg, spo2_avg, body_battery_charged, body_battery_wake, readiness`
       type NightRow = Omit<SleepNight, 'bed_min' | 'wake_min'>
       const nightsBetween = (from: string, to: string) =>
         Effect.map(
@@ -643,17 +774,65 @@ export class Stats extends Context.Service<
         spo2_avg: null,
         body_battery_charged: null,
         body_battery_wake: null,
+        readiness: null,
+      })
+
+      // The nights a span covers: the whole history from the first night measured (30 at least,
+      // ten years at most)
+      const spanDays = Effect.fnUntraced(function* (asked: SleepSpan, today: string) {
+        if (asked !== 'all') return asked
+        const [first] = yield* all<{ day: string | null }>(sql`
+          SELECT min(day) AS day FROM daily WHERE sleep_s IS NOT NULL`)
+        return Math.max(30, Math.min(daysBetween(first?.day ?? today, today) + 1, 3660))
+      })
+
+      // The supplements of data/nutrition/supplements.json; none when the file is broken: /nutrition
+      // says why
+      const supplements = nutrition.supplements.pipe(
+        Effect.map((read) => read.supplements),
+        Effect.catchTag('NutritionError', (error) =>
+          Effect.as(Effect.logWarning('the supplements cannot be read', error), [])
+        )
+      )
+
+      // The analysis of the `days` nights ending `today`, tomorrow's planned day, the notes, the
+      // supplements begun and the meals (from the evening before the first night)
+      const insightsOn = Effect.fnUntraced(function* (today: string, days: number) {
+        const from = addDays(today, -(days - 1))
+        const notes = yield* all<Note>(sql`
+          SELECT time, day, text FROM journal WHERE body IS NULL ORDER BY day, time`)
+        const started = startedBy(yield* supplements, today)
+        const nights = sleptOnly(
+          yield* nightsBetween(firstDayRead(from, supplementsSince(notes, started)), today)
+        )
+        const { planned } = yield* sessionsOn(addDays(today, 1)).pipe(
+          Effect.provideService(Database, database)
+        )
+        return insightsOf({
+          from,
+          today,
+          span: nights.filter((night) => night.day >= from),
+          history: nights.filter((night) => night.day < from),
+          tomorrow: dayType(
+            [],
+            planned,
+            yield* z4Floor.pipe(Effect.provideService(Database, database))
+          ),
+          notes,
+          started,
+          meals: yield* all<MealTime>(sql`
+            SELECT time, kind FROM meals WHERE day >= ${addDays(from, -1)} ORDER BY time`),
+        })
+      })
+
+      const sleepInsights = Effect.fn('Stats.sleepInsights')(function* (asked: SleepSpan) {
+        const today = yield* parisToday
+        return yield* insightsOn(today, yield* spanDays(asked, today))
       })
 
       const sleep = Effect.fn('Stats.sleep')(function* (asked: SleepSpan) {
         const today = yield* parisToday
-        const [first] = yield* all<{ day: string | null }>(sql`
-          SELECT min(day) AS day FROM daily WHERE sleep_s IS NOT NULL`)
-        // The whole history: from the first night measured (ten years at most)
-        const span =
-          asked === 'all'
-            ? Math.max(30, Math.min(daysBetween(first?.day ?? today, today) + 1, 3660))
-            : asked
+        const span = yield* spanDays(asked, today)
         const from = addDays(today, -(span - 1))
         const rows = yield* nightsBetween(from, today)
         // Nothing before the whole history
@@ -674,6 +853,11 @@ export class Stats extends Context.Service<
           nights,
           averages: sleepAverages(rows),
           previous: sleepAverages(previous),
+          insights: yield* insightsOn(today, Math.max(span, INSIGHT_MIN_DAYS)),
+          meals: (yield* all<MealRow>(sql`
+            SELECT time, day, kind, note FROM meals WHERE day = ${today} ORDER BY time`)).map(
+            (meal) => ({ ...meal, clock: parisWall(Date.parse(meal.time)).clock })
+          ),
         } satisfies SleepView
       })
 
@@ -691,7 +875,7 @@ export class Stats extends Context.Service<
         } satisfies ActivitiesView
       })
 
-      return Stats.of({ dashboard, runs, activities, activity, sleep })
+      return Stats.of({ dashboard, runs, activities, activity, sleep, sleepInsights })
     })
   )
 }

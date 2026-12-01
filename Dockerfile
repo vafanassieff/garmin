@@ -1,7 +1,8 @@
 # The app: the web pages, the MCP at /mcp, the Garmin sync into /data and its ingest, plus the CLIs
 # (`node src/garmin/cli.ts login`, `node src/ingest.ts`, `node src/export.ts <zip>`) run from source
-# with their production dependencies
-FROM node:26.13.1-slim AS builder
+# with their production dependencies. The build stages run on the build machine's platform (pure
+# JavaScript: no native module), and the last one has no RUN: an arm64 image needs no emulation.
+FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS builder
 
 RUN npm install --global pnpm@12.21.0
 
@@ -13,9 +14,11 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 # Bundled into .output with everything it imports
 RUN pnpm build
+# The session's mount point, copied into the image below
+RUN mkdir /session
 
 # The CLIs' and the MCP's read-only query script's dependencies, without the build's
-FROM node:26.13.1-slim AS dependencies
+FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS dependencies
 
 RUN npm install --global pnpm@12.21.0
 
@@ -50,7 +53,7 @@ COPY --from=builder --chown=node:node /repo/drizzle-auth /app/drizzle-auth
 COPY --from=builder --chown=node:node /repo/src /app/src
 
 # Owned by the app for a fresh volume (a bind mount: chown 1000 it on the host)
-RUN mkdir -m 700 /session && chown node:node /session
+COPY --from=builder --chown=node:node --chmod=700 /session /session
 
 USER node
 
